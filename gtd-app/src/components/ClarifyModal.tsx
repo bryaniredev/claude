@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   X,
   Star,
@@ -10,10 +10,14 @@ import {
   Check,
   ChevronRight,
   Trash2,
+  Gauge,
 } from 'lucide-react';
 import type { GTDItem } from '../types';
 import { CONTEXTS } from '../types';
 import { useGTDStore } from '../store/gtdStore';
+import { TrackerEditorSheet } from './Ongoing';
+import { convertNextActionToTracker } from '../lib/trackers';
+import { todayKey } from '../lib/dates';
 
 type Step =
   | 'is-actionable'
@@ -25,6 +29,7 @@ type Step =
   | 'project-details'
   | 'waiting-for-details'
   | 'calendar-details'
+  | 'ongoing-details'
   | 'done';
 
 interface ClarifyModalProps {
@@ -48,6 +53,7 @@ export default function ClarifyModal({ item, onClose }: ClarifyModalProps) {
   const [projectTitle, setProjectTitle] = useState('');
   const [projectOutcome, setProjectOutcome] = useState('');
   const [notes, setNotes] = useState(item.notes);
+  const trackerSaved = useRef(false);
 
   function handleNonActionable(dest: 'trash' | 'someday-maybe' | 'reference') {
     clarifyItem(item.id, { status: dest, notes });
@@ -116,6 +122,21 @@ export default function ClarifyModal({ item, onClose }: ClarifyModalProps) {
     setStep('done');
   }
 
+  // Ongoing (audiobook, course…) uses the tracker editor in place of this dialog.
+  if (step === 'ongoing-details') {
+    return (
+      <TrackerEditorSheet
+        initialTitle={item.title}
+        onSave={(input) => {
+          convertNextActionToTracker(item.id, input, todayKey());
+          trackerSaved.current = true;
+          setCompletedAction(`Tracking “${input.title.trim()}” in Ongoing`);
+        }}
+        onClose={() => setStep(trackerSaved.current ? 'done' : 'single-or-project')}
+      />
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
@@ -166,6 +187,16 @@ export default function ClarifyModal({ item, onClose }: ClarifyModalProps) {
                   No, it's not
                 </button>
               </div>
+              <button
+                className="mt-4 w-full flex items-center gap-2 p-3 rounded-xl bg-teal-50 text-teal-800 text-xs text-left"
+                onClick={() => setStep('ongoing-details')}
+              >
+                <Gauge size={16} className="shrink-0" />
+                <span className="flex-1">
+                  <b>Something you chip away at?</b> An audiobook, online course or long read — track it in Ongoing.
+                </span>
+                <ChevronRight size={14} className="shrink-0" />
+              </button>
             </DecisionStep>
           )}
 
@@ -262,22 +293,29 @@ export default function ClarifyModal({ item, onClose }: ClarifyModalProps) {
           {step === 'single-or-project' && (
             <DecisionStep
               question="Is this a single action or a project?"
-              description='A "project" is anything that requires more than one action to complete.'
+              description='A "project" is anything that requires more than one action to complete. Something you just keep chipping away at — a book, a course — is Ongoing.'
             >
-              <div className="grid grid-cols-2 gap-3 mt-4">
+              <div className="grid grid-cols-3 gap-2 mt-4">
                 <button
-                  className="flex flex-col items-center gap-2 p-4 rounded-xl border-2 border-blue-200 bg-blue-50 text-blue-700 hover:border-blue-400 transition-colors"
+                  className="flex flex-col items-center gap-2 p-3 rounded-xl border-2 border-blue-200 bg-blue-50 text-blue-700 hover:border-blue-400 transition-colors"
                   onClick={() => setStep('next-action-details')}
                 >
                   <Zap size={24} />
                   <span className="font-semibold text-sm text-center">Single action</span>
                 </button>
                 <button
-                  className="flex flex-col items-center gap-2 p-4 rounded-xl border-2 border-purple-200 bg-purple-50 text-purple-700 hover:border-purple-400 transition-colors"
+                  className="flex flex-col items-center gap-2 p-3 rounded-xl border-2 border-purple-200 bg-purple-50 text-purple-700 hover:border-purple-400 transition-colors"
                   onClick={() => setStep('project-details')}
                 >
                   <FolderKanban size={24} />
                   <span className="font-semibold text-sm text-center">Project (multi-step)</span>
+                </button>
+                <button
+                  className="flex flex-col items-center gap-2 p-3 rounded-xl border-2 border-teal-200 bg-teal-50 text-teal-700 hover:border-teal-400 transition-colors"
+                  onClick={() => setStep('ongoing-details')}
+                >
+                  <Gauge size={24} />
+                  <span className="font-semibold text-sm text-center">Ongoing (book, course)</span>
                 </button>
               </div>
             </DecisionStep>
