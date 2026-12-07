@@ -30,6 +30,7 @@ import FreshStartBanner from '../components/FreshStartBanner';
 import WhatNowPicker from '../components/WhatNowPicker';
 import { HabitsToday } from '../components/Habits';
 import { useGuide } from '../hooks/useGuide';
+import { WeeklyFocusCard } from '../components/WeeklyFocus';
 
 function GuideCard() {
   const { current } = useGuide();
@@ -262,6 +263,7 @@ export default function Dashboard() {
       <GuideCard />
       <FreshStartBanner today={today} />
       <TodayPanel today={today} />
+      <WeeklyFocusCard className="mb-6" />
 
       {/* Weekly Review nudge */}
       {reviewDue && (

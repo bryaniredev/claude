@@ -8,10 +8,11 @@ import { useHabitStore, type Habit } from '../store/habitStore';
 import { useProgressStore, type Win, type StuckEntry } from '../store/progressStore';
 import { useHorizonsStore, type Area, type Goal } from '../store/horizonsStore';
 import { usePrefsStore, pickPrefs, type Prefs } from '../store/prefsStore';
+import { useWeekStore, type WeeklyPlan } from '../store/weekStore';
 import { format } from 'date-fns';
 import type { GTDItem, Project, WeeklyReview } from '../types';
 
-const EXPORT_VERSION = '2.0';
+const EXPORT_VERSION = '2.1';
 
 interface ExportPayload {
   version: string;
@@ -28,6 +29,8 @@ interface ExportPayload {
   progress?: { wins: Win[]; stuckLog: StuckEntry[] };
   horizons?: { purpose: string; principles: string; vision: string; areas: Area[]; goals: Goal[] };
   prefs?: Partial<Prefs>;
+  // Added in 2.1
+  weeklyFocus?: { plans: WeeklyPlan[] };
 }
 
 function buildPayload(): ExportPayload {
@@ -49,6 +52,7 @@ function buildPayload(): ExportPayload {
     progress: { wins: progress.wins, stuckLog: progress.stuckLog },
     horizons: { purpose: h.purpose, principles: h.principles, vision: h.vision, areas: h.areas, goals: h.goals },
     prefs: pickPrefs(usePrefsStore.getState()),
+    weeklyFocus: { plans: useWeekStore.getState().plans },
   };
 }
 
@@ -61,6 +65,7 @@ function applyPayload(p: ExportPayload) {
   if (p.progress) useProgressStore.getState().importData(p.progress);
   if (p.horizons) useHorizonsStore.getState().importData(p.horizons);
   if (p.prefs) usePrefsStore.getState().importData(p.prefs);
+  if (p.weeklyFocus) useWeekStore.getState().importData(p.weeklyFocus);
 }
 
 function clearEverything() {
@@ -71,6 +76,7 @@ function clearEverything() {
   useHabitStore.getState().importData({});
   useProgressStore.getState().importData({});
   useHorizonsStore.getState().importData({});
+  useWeekStore.getState().importData({});
 }
 
 function isValidPayload(obj: unknown): obj is ExportPayload {

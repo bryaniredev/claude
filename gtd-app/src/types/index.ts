@@ -45,6 +45,9 @@ export interface GTDItem {
   // Eisenhower matrix triage
   urgent?: boolean;
   important?: boolean;
+
+  /** Kanban board: you've decided this Next Action can be worked on now (the "Ready" column). */
+  ready?: boolean;
 }
 
 export interface Project {

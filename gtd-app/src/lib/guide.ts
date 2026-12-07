@@ -13,7 +13,9 @@ import { remainingMs, type ActiveTimer } from '../store/focusStore';
 import type { Habit } from '../store/habitStore';
 import type { Goal } from '../store/horizonsStore';
 import type { Prefs } from '../store/prefsStore';
+import { weekState, weekIncomplete, WEEK_TOP_LIMIT, type WeeklyPlan } from '../store/weekStore';
 import { daysOnList, habitStreak, priorityStreak, stuckItems } from './selectors';
+import { DAILY_LIMIT } from '../store/dailyStore';
 import { canRepair, repairAvailable } from './streaks';
 import { daysBetween, formatClock, hhmmLabel, isoToDayKey, minutesToLabel, prettyDay, shiftDay } from './dates';
 
@@ -31,6 +33,7 @@ export type FeatureKey =
   | 'unstuck'
   | 'progress'
   | 'goals'
+  | 'week'
   | 'rest';
 
 export interface GuideStep {
@@ -42,7 +45,10 @@ export interface GuideStep {
   cta: string;
   to: string;
   /** Something to do before navigating (e.g. start the focus timer). */
-  action?: { type: 'start-focus'; title: string; minutes: number; dailyItemId?: string; gtdItemId?: string };
+  action?:
+    | { type: 'start-focus'; title: string; minutes: number; dailyItemId?: string; gtdItemId?: string }
+    /** Put a Next Action on today's GTD Ivy Lee list. */
+    | { type: 'plan-today'; gtdItemId: string };
   skippable: boolean;
   /** How long "Not now" hides this step. */
   skipFor?: 'short' | 'day';
@@ -69,6 +75,7 @@ export interface GuideContext {
   timer: ActiveTimer | null;
   habits: Habit[];
   goals: Goal[];
+  weekPlans: WeeklyPlan[];
 }
 
 export interface GuideSnapshot {
@@ -84,6 +91,10 @@ export interface GuideSnapshot {
   daysSinceReview: number | null;
   streak: number;
   landmark: string | null;
+  /** Weekly focus — undefined when no week is running. */
+  week?: { goal: string; topDone: number; topTotal: number; daysLeft: number };
+  /** Kanban board: Next Actions marked Ready. */
+  ready: number;
 }
 
 export interface GuideResult {
@@ -158,6 +169,19 @@ export function buildGuide(ctx: GuideContext): GuideResult {
   const freeLeft = Math.max(0, prefs.dayEndHour * 60 - Math.max(nowMin, prefs.dayStartHour * 60));
   const systemEmpty = live.length === 0 && ctx.projects.length === 0 && ctx.daily.length === 0;
   const minutes = prefs.defaultFocusMinutes;
+
+  // Weekly focus + Kanban board
+  const week = weekState(ctx.weekPlans, today);
+  const runningWeek = week.status === 'active' ? week.plan : undefined;
+  const topTasks = (runningWeek?.topTaskIds ?? [])
+    .map((id) => ctx.gtdItems.find((g) => g.id === id))
+    .filter((g): g is GTDItem => Boolean(g) && g!.status !== 'trash');
+  const topDone = topTasks.filter((g) => g.status === 'done').length;
+  const plannedAnywhere = new Set(ctx.daily.filter((d) => d.status === 'active').map((d) => d.gtdItemId));
+  const topUnplanned = topTasks.filter((g) => g.status === 'next-action' && !plannedAnywhere.has(g.id));
+  const readyItems = nextActions.filter((i) => i.ready && !plannedAnywhere.has(i.id));
+  const backlogItems = nextActions.filter((i) => !i.ready && !plannedAnywhere.has(i.id));
+  const reviewDayNow = weekday === prefs.weeklyReviewDay && hour >= 13;
 
   const steps: GuideStep[] = [];
   const add = (s: GuideStep | false | null | undefined) => {
@@ -316,6 +340,33 @@ export function buildGuide(ctx: GuideContext): GuideResult {
     });
   }
 
+  // The week's direction comes before the day's six. On review day the Weekly Review covers it.
+  if (!systemEmpty && (phase === 'morning' || phase === 'afternoon') && weekIncomplete(week) && !reviewDayNow) {
+    const last = week.plan;
+    add({
+      id: 'set-week',
+      feature: 'week',
+      title:
+        week.status === 'none'
+          ? 'Set a goal for this week'
+          : week.status === 'due'
+          ? 'New week — set your focus'
+          : !last?.goal.trim()
+          ? "Name this week's goal"
+          : `Pick this week's top ${WEEK_TOP_LIMIT}`,
+      why:
+        week.status === 'due' && last
+          ? `Last week${last.goal ? ` (“${last.goal}”)` : ''}: ${
+              last.topTaskIds.filter((id) => ctx.gtdItems.find((g) => g.id === id)?.status === 'done').length
+            }/${last.topTaskIds.length} top tasks done. Choose one overarching goal for the next 7 days and the ${WEEK_TOP_LIMIT} tasks that would make it a win.`
+          : `One overarching goal, plus the ${WEEK_TOP_LIMIT} tasks you want finished by this time next week. Your daily six get easier to pick when you know what the week is for.`,
+      cta: week.status === 'active' ? "Finish this week's focus" : "Set this week's focus",
+      to: week.status === 'active' ? '/next-actions?week=edit' : '/next-actions?week=new',
+      skippable: true,
+      skipFor: 'day',
+    });
+  }
+
   add(
     todays.length === 0 &&
       nextActions.length > 0 &&
@@ -324,10 +375,35 @@ export function buildGuide(ctx: GuideContext): GuideResult {
         feature: 'gtd-ivy-lee',
         title: "Pick today's six",
         why: isWorkday
-          ? `You haven't chosen today's priorities yet. Ivy Lee: up to six, most important first. You have ${plural(nextActions.length, 'Next Action')} to choose from.`
+          ? `You haven't chosen today's priorities yet. Ivy Lee: up to six, most important first. ${
+              topUnplanned.length
+                ? `Start with this week's top ${WEEK_TOP_LIMIT} (“${topUnplanned[0].title}”${topUnplanned.length > 1 ? ` +${topUnplanned.length - 1}` : ''}), then`
+                : 'Pick from'
+            } ${readyItems.length ? `your ${plural(readyItems.length, 'Ready card')} on the board` : `your ${plural(nextActions.length, 'Next Action')}`}.`
           : `It's ${DAY_NAMES[weekday]} — not a streak day, so this is optional. Even two or three priorities keep a day off from drifting.`,
         cta: 'Choose priorities',
         to: '/gtd-ivy-lee?pick=1',
+        skippable: true,
+        skipFor: 'day',
+      }
+  );
+
+  // A weekly top-3 task that isn't on any day's list yet, while today still has room.
+  const topNext = topUnplanned[0];
+  add(
+    topNext &&
+      todays.length > 0 &&
+      todays.length < DAILY_LIMIT &&
+      (phase === 'morning' || phase === 'afternoon') && {
+        id: `week-top:${topNext.id}`,
+        feature: 'week',
+        title: `Add a weekly top-${WEEK_TOP_LIMIT} to today`,
+        why: `“${topNext.title}” is one of this week's top ${WEEK_TOP_LIMIT} and isn't on a day's list yet. ${
+          week.daysLeft <= 2 ? `Only ${plural(week.daysLeft, 'day')} left this week.` : `${plural(week.daysLeft, 'day')} left this week.`
+        } Today has ${plural(DAILY_LIMIT - todays.length, 'slot')} free.`,
+        cta: "Add it to today's list",
+        to: '/gtd-ivy-lee',
+        action: { type: 'plan-today', gtdItemId: topNext.id },
         skippable: true,
         skipFor: 'day',
       }
@@ -342,7 +418,7 @@ export function buildGuide(ctx: GuideContext): GuideResult {
         id: 'weekly-review-day',
         feature: 'weekly-review',
         title: `It's ${DAY_NAMES[weekday]} afternoon — Weekly Review time`,
-        why: 'David Allen calls it the critical success factor: get clear, get current, get creative. 20–30 minutes and next week starts clean.',
+        why: "David Allen calls it the critical success factor: get clear, get current, get creative — then set next week's goal and top 3. 20–30 minutes and next week starts clean.",
         cta: 'Start the Weekly Review',
         to: '/weekly-review?start=1',
         skippable: true,
@@ -554,6 +630,20 @@ export function buildGuide(ctx: GuideContext): GuideResult {
     }
   );
   add(
+    readyItems.length === 0 &&
+      backlogItems.length >= 3 &&
+      (phase === 'morning' || phase === 'afternoon') && {
+        id: 'groom-board',
+        feature: 'next-actions',
+        title: 'Sort your board: what’s ready?',
+        why: `Nothing is in the Ready column and ${plural(backlogItems.length, 'Next Action')} ${backlogItems.length === 1 ? 'sits' : 'sit'} in Backlog. Move the ones you could start right now into Ready — choosing tomorrow's six becomes a 30-second job.`,
+        cta: 'Open the board',
+        to: '/next-actions?view=board',
+        skippable: true,
+        skipFor: 'day',
+      }
+  );
+  add(
     todays.length > 0 &&
       active.length === 0 &&
       nextActions.length > 0 &&
@@ -593,6 +683,12 @@ export function buildGuide(ctx: GuideContext): GuideResult {
     forecast.push({ when: hhmmLabel(`${prefs.shutdownHour}:00`), title: 'Evening shutdown', feature: 'shutdown' });
   if (phase !== 'night')
     forecast.push({ when: hhmmLabel(`${prefs.dayEndHour}:00`), title: 'Switch off for the night', feature: 'rest' });
+  if (runningWeek && week.daysLeft <= 7)
+    forecast.push({
+      when: week.daysLeft === 1 ? 'Tomorrow' : DAY_NAMES[(weekday + week.daysLeft) % 7],
+      title: `Weekly goal due · ${topDone}/${topTasks.length} top tasks done`,
+      feature: 'week',
+    });
   if (reviewDue && weekday !== prefs.weeklyReviewDay)
     forecast.push({ when: `${DAY_NAMES[prefs.weeklyReviewDay]} afternoon`, title: 'Weekly Review', feature: 'weekly-review' });
 
@@ -612,6 +708,10 @@ export function buildGuide(ctx: GuideContext): GuideResult {
       daysSinceReview,
       streak: streak.current,
       landmark,
+      week: runningWeek
+        ? { goal: runningWeek.goal, topDone, topTotal: topTasks.length, daysLeft: week.daysLeft }
+        : undefined,
+      ready: readyItems.length,
     },
   };
 }

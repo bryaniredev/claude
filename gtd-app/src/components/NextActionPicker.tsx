@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Plus, Check, Search, LayoutGrid, List } from 'lucide-react';
+import { Plus, Check, Search, LayoutGrid, List, Star } from 'lucide-react';
 import BottomSheet from './BottomSheet';
 import EisenhowerMatrix, { FlagToggles } from './EisenhowerMatrix';
 import { quadrantRank } from '../lib/quadrants';
 import { useGTDStore } from '../store/gtdStore';
 import { useDailyStore, DAILY_LIMIT, itemsForDay } from '../store/dailyStore';
+import { useWeekStore, weekState } from '../store/weekStore';
+import { todayKey } from '../lib/dates';
 import { planNextAction } from '../lib/tasks';
 import { prettyDay } from '../lib/dates';
 import { CONTEXTS, type GTDItem } from '../types';
@@ -17,6 +19,9 @@ export default function NextActionPicker({ date, onClose }: { date: string; onCl
   const [query, setQuery] = useState('');
   const [context, setContext] = useState('');
   const [view, setView] = useState<'list' | 'matrix'>('list');
+  const plans = useWeekStore((s) => s.plans);
+  const week = weekState(plans, todayKey());
+  const topIds = useMemo(() => (week.status === 'active' ? week.plan?.topTaskIds ?? [] : []), [week.status, week.plan]);
 
   const dayCount = itemsForDay(daily, date).length;
   const slotsLeft = DAILY_LIMIT - dayCount;
@@ -28,8 +33,15 @@ export default function NextActionPicker({ date, onClose }: { date: string; onCl
         .filter((i) => i.status === 'next-action')
         .filter((i) => !context || i.context === context)
         .filter((i) => !query || i.title.toLowerCase().includes(query.toLowerCase()))
-        .sort((a, b) => quadrantRank(a) - quadrantRank(b) || a.createdAt.localeCompare(b.createdAt)),
-    [gtdItems, context, query]
+        // This week's top 3 first, then what you've marked Ready on the board, then Urgent/Important.
+        .sort(
+          (a, b) =>
+            rankTop(topIds, a.id) - rankTop(topIds, b.id) ||
+            Number(Boolean(b.ready)) - Number(Boolean(a.ready)) ||
+            quadrantRank(a) - quadrantRank(b) ||
+            a.createdAt.localeCompare(b.createdAt)
+        ),
+    [gtdItems, context, query, topIds]
   );
 
   function addButton(item: GTDItem) {
@@ -76,8 +88,8 @@ export default function NextActionPicker({ date, onClose }: { date: string; onCl
       }
     >
       <p className="text-xs text-gray-500 mb-3">
-        Ivy Lee: pick the <b>most important</b> things, not the easiest. Tag items Urgent/Important
-        — important ones float to the top.
+        Ivy Lee: pick the <b>most important</b> things, not the easiest. This week's{' '}
+        <b className="text-amber-700">★ top 3</b> come first, then anything you've marked <b className="text-teal-700">Ready</b> on the board.
       </p>
       <div className="flex gap-2 mb-3">
         <div className="relative flex-1">
@@ -122,6 +134,12 @@ export default function NextActionPicker({ date, onClose }: { date: string; onCl
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-gray-900 leading-snug">{item.title}</p>
                 <div className="flex flex-wrap gap-1 mt-1">
+                  {topIds.includes(item.id) && (
+                    <span className="badge bg-amber-100 text-amber-700 gap-0.5">
+                      <Star size={10} fill="currentColor" /> Week top 3
+                    </span>
+                  )}
+                  {item.ready && <span className="badge bg-teal-50 text-teal-700">Ready</span>}
                   {item.context && <span className="badge bg-gray-100 text-gray-500">{item.context}</span>}
                   {item.timeEstimate && <span className="badge bg-gray-100 text-gray-500">{item.timeEstimate} min</span>}
                   {projectTitle(item.projectId) && (
@@ -139,4 +157,9 @@ export default function NextActionPicker({ date, onClose }: { date: string; onCl
       )}
     </BottomSheet>
   );
+}
+
+function rankTop(topIds: string[], id: string): number {
+  const i = topIds.indexOf(id);
+  return i === -1 ? topIds.length + 1 : i;
 }

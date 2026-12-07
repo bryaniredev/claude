@@ -5,6 +5,7 @@ import { useHabitStore } from '../store/habitStore';
 import { useHorizonsStore } from '../store/horizonsStore';
 import { usePrefsStore, pickPrefs } from '../store/prefsStore';
 import { useGuideStore } from '../store/guideStore';
+import { useWeekStore } from '../store/weekStore';
 import { buildGuide, type GuideResult, type GuideStep } from '../lib/guide';
 import { useNow } from './useNow';
 
@@ -27,6 +28,7 @@ export function useGuide(): UseGuide {
   const habits = useHabitStore((s) => s.habits);
   const goals = useHorizonsStore((s) => s.goals);
   const prefsState = usePrefsStore();
+  const weekPlans = useWeekStore((s) => s.plans);
   const skipped = useGuideStore((s) => s.skipped);
 
   const result = buildGuide({
@@ -41,6 +43,7 @@ export function useGuide(): UseGuide {
     timer,
     habits,
     goals,
+    weekPlans,
   });
 
   const isSkipped = (s: GuideStep) => s.skippable && (skipped[s.id] ?? 0) > now;

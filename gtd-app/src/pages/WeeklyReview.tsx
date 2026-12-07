@@ -13,10 +13,14 @@ import {
   CalendarDays,
   TrendingUp,
   Mountain,
+  Target,
 } from 'lucide-react';
 import { useGTDStore } from '../store/gtdStore';
 import { format, formatDistanceToNow } from 'date-fns';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useWeekStore, type WeekDraft } from '../store/weekStore';
+import { LastWeekSummary, WeeklyPlanEditor } from '../components/WeeklyFocus';
+import { useWeek, useWeekDraftStart } from '../hooks/useWeek';
 
 const STEPS = [
   {
@@ -53,10 +57,12 @@ const STEPS = [
     id: 'review-next-actions',
     title: 'Review Next Actions',
     icon: Zap,
+    link: { to: '/next-actions?view=board', label: 'Open the board' },
     items: [
       'Review each Next Action — is it still relevant?',
       'Mark anything completed',
       'Add any new next actions you\'ve thought of',
+      'Sort the board: move anything you could start right now into Ready',
     ],
   },
   {
@@ -121,6 +127,13 @@ const STEPS = [
       'What would make the next week great?',
     ],
   },
+  {
+    // Rendered with the weekly focus editor instead of checkboxes.
+    id: 'plan-week',
+    title: "Set Next Week's Focus",
+    icon: Target,
+    items: [] as string[],
+  },
 ];
 
 export default function WeeklyReview() {
@@ -134,6 +147,15 @@ export default function WeeklyReview() {
   const [notes, setNotes] = useState('');
   const [finished, setFinished] = useState(false);
 
+  // Next week's goal + top 3. A review late in a running week starts a new 7-day week;
+  // one early in the week just refines the current plan.
+  const week = useWeek();
+  const savePlan = useWeekStore((s) => s.savePlan);
+  const weekStart = useWeekDraftStart(week.status !== 'active' || week.daysLeft <= 3);
+  const [weekDraft, setWeekDraft] = useState<WeekDraft | null>(null);
+  const draft = weekDraft ?? weekStart.draft;
+  const [savedGoal, setSavedGoal] = useState<string | null>(null);
+
   const inboxCount = items.filter((i) => i.status === 'inbox').length;
   const nextActionsCount = items.filter((i) => i.status === 'next-action').length;
   const projectsCount = projects.filter((p) => p.status === 'active').length;
@@ -145,6 +167,10 @@ export default function WeeklyReview() {
 
   function handleFinish() {
     addWeeklyReview(notes);
+    if (draft.goal.trim() || draft.topTaskIds.length) {
+      savePlan(week.today, draft, { fresh: weekStart.creating });
+      setSavedGoal(draft.goal.trim());
+    }
     setFinished(true);
   }
 
@@ -154,6 +180,8 @@ export default function WeeklyReview() {
     setChecked({});
     setNotes('');
     setFinished(false);
+    setWeekDraft(null);
+    setSavedGoal(null);
   }
 
   const step = STEPS[currentStep];
@@ -173,6 +201,11 @@ export default function WeeklyReview() {
           <p className="text-sm text-gray-400 mt-2">
             Completed {format(new Date(), 'EEEE, MMMM d, yyyy')}
           </p>
+          {savedGoal !== null && (
+            <p className="mt-4 inline-flex items-center gap-1.5 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+              <Target size={15} /> Next week: {savedGoal ? `“${savedGoal}”` : 'top tasks set'}
+            </p>
+          )}
           <div className="flex gap-3 justify-center mt-8">
             <Link to="/" className="btn-primary">
               Back to Dashboard
@@ -318,6 +351,17 @@ export default function WeeklyReview() {
           )}
         </div>
 
+        {step.id === 'plan-week' ? (
+          <div>
+            <p className="text-sm text-gray-600 mb-4">
+              One overarching goal for the next 7 days, and the 3 tasks you want finished by this time next week. They're
+              starred on the board and offered first when you pick each day's six.
+            </p>
+            {weekStart.creating && <LastWeekSummary />}
+            <WeeklyPlanEditor draft={draft} onChange={setWeekDraft} />
+            <p className="text-xs text-gray-400 mt-3">Saved when you complete the review.</p>
+          </div>
+        ) : (
         <div className="space-y-3">
           {step.items.map((item, i) => {
             const key = `${step.id}-${i}`;
@@ -352,6 +396,7 @@ export default function WeeklyReview() {
             );
           })}
         </div>
+        )}
       </div>
 
       {/* Notes on last step */}

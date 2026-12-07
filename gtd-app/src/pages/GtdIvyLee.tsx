@@ -41,6 +41,7 @@ import { hhmmLabel, minutesToLabel, shiftDay, todayKey } from '../lib/dates';
 import { planText, shareText } from '../lib/share';
 import PriorityDetailSheet from '../components/PriorityDetailSheet';
 import NextActionPicker from '../components/NextActionPicker';
+import { WeeklyFocusStrip } from '../components/WeeklyFocus';
 import DayTimeline from '../components/DayTimeline';
 
 const RANK_COLORS = [
@@ -288,6 +289,8 @@ export default function GtdIvyLee() {
               <Share2 size={16} />
             </button>
           </div>
+
+          <WeeklyFocusStrip className="mt-3" />
 
           {todays.length > 0 && (
             <div className="mt-3">

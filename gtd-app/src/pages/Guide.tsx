@@ -4,7 +4,8 @@ import { Navigation, ChevronRight, Check, Flame, Eye, EyeOff, RotateCcw, Sun, Su
 import { useGuide } from '../hooks/useGuide';
 import { useGuideStore } from '../store/guideStore';
 import { usePrefsStore } from '../store/prefsStore';
-import { startFocus } from '../lib/tasks';
+import { planNextAction, startFocus } from '../lib/tasks';
+import { WeeklyFocusStrip } from '../components/WeeklyFocus';
 import { requestNotifications, unlockAudio } from '../lib/sound';
 import { FEATURES } from '../lib/guideFeatures';
 import type { GuideStep, Phase } from '../lib/guide';
@@ -44,6 +45,7 @@ export default function Guide() {
       const { title, minutes, dailyItemId, gtdItemId } = step.action;
       startFocus({ title, minutes, dailyItemId, gtdItemId });
     }
+    if (step.action?.type === 'plan-today') planNextAction(step.action.gtdItemId, s.today);
     navigate(step.to);
   }
 
@@ -113,6 +115,8 @@ export default function Guide() {
         ))}
       </div>
 
+      <WeeklyFocusStrip />
+
       {/* Current step */}
       {current && f && CurrentIcon ? (
         <div
@@ -174,13 +178,20 @@ export default function Guide() {
               <p>
                 Inbox: {s.inbox} · Next Actions: {s.nextActions}
               </p>
+              <p>
+                Weekly focus:{' '}
+                {s.week
+                  ? `${s.week.goal ? `“${s.week.goal}” · ` : ''}${s.week.topDone}/${s.week.topTotal} top tasks done · ${s.week.daysLeft} day${s.week.daysLeft !== 1 ? 's' : ''} left`
+                  : 'not set'}
+              </p>
+              <p>Board: {s.ready} Ready card{s.ready !== 1 ? 's' : ''}</p>
               <p>Evening shutdown today: {s.shutdownDone ? 'done' : 'not yet'}</p>
               <p>
                 Weekly Review: {s.daysSinceReview === null ? 'never done' : s.daysSinceReview === 0 ? 'done today' : `${s.daysSinceReview} days ago`}
               </p>
               <p>Priority streak: {s.streak} day{s.streak !== 1 ? 's' : ''}</p>
               <p className="text-gray-400 pt-1">
-                Order: anything in progress → evening/night wind-down → plan the day → clear blockers → do #1 → extras.
+                Order: anything in progress → evening/night wind-down → set the week → plan the day → clear blockers → do #1 → extras.
               </p>
             </div>
           )}

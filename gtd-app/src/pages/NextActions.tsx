@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Zap, Check, Trash2, ChevronDown, ChevronUp, Filter, LayoutGrid, List, Compass, Plus } from 'lucide-react';
+import { Zap, Check, Trash2, ChevronDown, ChevronUp, Filter, LayoutGrid, List, Compass, Plus, Columns3, Star } from 'lucide-react';
 import { useGTDStore } from '../store/gtdStore';
 import { useDailyStore, itemsForDay, DAILY_LIMIT } from '../store/dailyStore';
 import { useToday } from '../hooks/useNow';
 import { completeNextAction, planNextAction } from '../lib/tasks';
 import EisenhowerMatrix, { FlagToggles } from '../components/EisenhowerMatrix';
 import WhatNowPicker from '../components/WhatNowPicker';
+import KanbanBoard from '../components/KanbanBoard';
+import { WeeklyFocusCard, WeeklyPlanSheet } from '../components/WeeklyFocus';
+import { useWeek } from '../hooks/useWeek';
 import type { GTDItem, EnergyLevel } from '../types';
 import { CONTEXTS } from '../types';
 import { format } from 'date-fns';
@@ -17,6 +20,8 @@ const ENERGY_COLORS: Record<EnergyLevel, string> = {
   high: 'bg-red-100 text-red-700',
 };
 
+type View = 'list' | 'matrix' | 'board';
+
 export default function NextActions() {
   const { items, projects, deleteItem } = useGTDStore();
   const actions = items.filter((i) => i.status === 'next-action');
@@ -24,8 +29,23 @@ export default function NextActions() {
   const daily = useDailyStore((s) => s.items);
   const plannedIds = new Set(daily.filter((d) => d.status === 'active').map((d) => d.gtdItemId));
   const todayFull = itemsForDay(daily, today).length >= DAILY_LIMIT;
-  const [view, setView] = useState<'list' | 'matrix'>('list');
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  // Deep links (used by the Guide): ?view=board|matrix, ?week=edit|new
+  const view = (['matrix', 'board'].includes(params.get('view') ?? '') ? params.get('view') : 'list') as View;
+  const setView = (v: View) => {
+    const next = new URLSearchParams(params);
+    if (v === 'list') next.delete('view');
+    else next.set('view', v);
+    setParams(next, { replace: true });
+  };
+  const weekParam = params.get('week');
+  const closeWeek = () => {
+    const next = new URLSearchParams(params);
+    next.delete('week');
+    setParams(next, { replace: true });
+  };
+  const week = useWeek();
+  const topIds = new Set(week.status === 'active' ? week.plan?.topTaskIds ?? [] : []);
   const [showWhatNow, setShowWhatNow] = useState(params.get('whatnow') === '1');
 
   const [filterContext, setFilterContext] = useState('');
@@ -52,7 +72,7 @@ export default function NextActions() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-8">
+    <div className={`${view === 'board' ? 'max-w-6xl' : 'max-w-2xl'} mx-auto px-4 py-8`}>
       {/* Header */}
       <div className="flex items-center gap-3 mb-6">
         <div className="w-10 h-10 rounded-xl bg-green-100 flex items-center justify-center">
@@ -91,6 +111,7 @@ export default function NextActions() {
             [
               ['list', 'List', List],
               ['matrix', 'Matrix', LayoutGrid],
+              ['board', 'Board', Columns3],
             ] as const
           ).map(([key, label, Icon]) => (
             <button
@@ -149,8 +170,13 @@ export default function NextActions() {
         )}
       </div>
 
+      <WeeklyFocusCard className={`mb-5 ${view === 'board' ? 'max-w-2xl' : ''}`} />
+      {weekParam && <WeeklyPlanSheet fresh={weekParam === 'new'} onClose={closeWeek} />}
+
       {/* List */}
-      {view === 'matrix' && filtered.length > 0 ? (
+      {view === 'board' ? (
+        <KanbanBoard filter={filterContext || filterEnergy ? (a) => (!filterContext || a.context === filterContext) && (!filterEnergy || a.energyLevel === filterEnergy) : undefined} />
+      ) : view === 'matrix' && filtered.length > 0 ? (
         <>
           <p className="text-xs text-gray-500 mb-3">
             Tag each action Urgent and/or Important. Pick today's priorities from <b>Do first</b> and <b>Schedule</b>.
@@ -191,6 +217,7 @@ export default function NextActions() {
               planned={plannedIds.has(item.id)}
               canPlan={!todayFull}
               onPlan={() => planNextAction(item.id, today)}
+              starred={topIds.has(item.id)}
             />
           ))}
         </div>
@@ -215,6 +242,7 @@ export default function NextActions() {
                     planned={plannedIds.has(item.id)}
                     canPlan={!todayFull}
                     onPlan={() => planNextAction(item.id, today)}
+                    starred={topIds.has(item.id)}
                   />
                 ))}
               </div>
@@ -254,6 +282,7 @@ function ActionItem({
   planned,
   canPlan,
   onPlan,
+  starred,
 }: {
   item: GTDItem;
   projectTitle: string | null;
@@ -264,9 +293,10 @@ function ActionItem({
   planned: boolean;
   canPlan: boolean;
   onPlan: () => void;
+  starred: boolean;
 }) {
   return (
-    <div className="card overflow-hidden">
+    <div className={`card overflow-hidden ${starred ? 'border-amber-300' : ''}`}>
       <div className="flex items-start gap-3 p-4">
         <button
           onClick={onComplete}
@@ -279,6 +309,12 @@ function ActionItem({
             <p className="text-xs text-purple-600 mt-0.5">↳ {projectTitle}</p>
           )}
           <div className="flex flex-wrap gap-1.5 mt-1.5">
+            {starred && (
+              <span className="badge bg-amber-100 text-amber-700 gap-0.5">
+                <Star size={10} fill="currentColor" /> Week top 3
+              </span>
+            )}
+            {item.ready && <span className="badge bg-teal-50 text-teal-700">Ready</span>}
             {item.energyLevel && (
               <span className={`badge ${ENERGY_COLORS[item.energyLevel]} capitalize`}>
                 {item.energyLevel} energy
