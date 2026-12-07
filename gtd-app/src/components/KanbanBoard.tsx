@@ -15,7 +15,8 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
-import { Check, ChevronLeft, ChevronRight, GripVertical, Star, ListChecks, Inbox, CircleDot, CheckCircle2, Layers } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, GripVertical, Star, ListChecks, Inbox, CircleDot, CheckCircle2, Layers, FolderKanban } from 'lucide-react';
+import ConvertToProjectSheet from './ConvertToProjectSheet';
 import { useGTDStore } from '../store/gtdStore';
 import { useDailyStore, DAILY_LIMIT } from '../store/dailyStore';
 import { useWeekStore, weekState, WEEK_TOP_LIMIT } from '../store/weekStore';
@@ -49,6 +50,7 @@ export default function KanbanBoard({ filter }: { filter?: (item: GTDItem) => bo
   const toggleTopTask = useWeekStore((s) => s.toggleTopTask);
   const [dragging, setDragging] = useState<Card | null>(null);
   const [toast, setToast] = useState('');
+  const [converting, setConverting] = useState<GTDItem | null>(null);
   const columnRefs = useRef<Partial<Record<Column, HTMLDivElement | null>>>({});
 
   const board = useMemo(() => buildBoard(gtdItems, daily, today), [gtdItems, daily, today]);
@@ -153,6 +155,7 @@ export default function KanbanBoard({ filter }: { filter?: (item: GTDItem) => bo
                   progressFull={board.slotsLeft === 0}
                   onMove={(to) => move(card, to)}
                   onStar={() => star(card)}
+                  onProject={() => card.gtd && setConverting(card.gtd)}
                 />
               )}
             />
@@ -172,6 +175,14 @@ export default function KanbanBoard({ filter }: { filter?: (item: GTDItem) => bo
         Drag a card by its handle (press and hold on a phone), or use the arrows. Moving into <b>In Progress</b> adds it to
         today's GTD Ivy Lee list; ★ marks one of this week's top {WEEK_TOP_LIMIT}.
       </p>
+
+      {converting && (
+        <ConvertToProjectSheet
+          item={converting}
+          onClose={() => setConverting(null)}
+          onDone={(name) => flash(`Filed under project “${name}”`)}
+        />
+      )}
 
       {toast && (
         <div className="fixed bottom-6 inset-x-4 z-50 mx-auto max-w-sm rounded-xl bg-gray-900 text-white text-sm px-4 py-3 shadow-xl text-center" role="status">
@@ -240,6 +251,7 @@ function CardView({
   progressFull,
   onMove,
   onStar,
+  onProject,
 }: {
   card: Card;
   starred: boolean;
@@ -247,6 +259,7 @@ function CardView({
   progressFull: boolean;
   onMove: (to: Column) => void;
   onStar: () => void;
+  onProject: () => void;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: card.key, data: { card } });
   const idx = COLUMNS.indexOf(card.column);
@@ -316,6 +329,16 @@ function CardView({
           <span />
         )}
         <span className="flex-1" />
+        {card.gtd && !isDone && (
+          <button
+            onClick={onProject}
+            className="w-9 h-9 rounded-lg text-purple-500 bg-purple-50 flex items-center justify-center active:bg-purple-100"
+            aria-label="Turn into a project"
+            title="It's really a project"
+          >
+            <FolderKanban size={15} />
+          </button>
+        )}
         {!isDone && next !== 'done' && (
           <button
             onClick={() => onMove('done')}

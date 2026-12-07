@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Zap, Check, Trash2, ChevronDown, ChevronUp, Filter, LayoutGrid, List, Compass, Plus, Columns3, Star } from 'lucide-react';
+import { Zap, Check, Trash2, ChevronDown, ChevronUp, Filter, LayoutGrid, List, Compass, Plus, Columns3, Star, FolderKanban } from 'lucide-react';
+import ConvertToProjectSheet from '../components/ConvertToProjectSheet';
 import { useGTDStore } from '../store/gtdStore';
 import { useDailyStore, itemsForDay, DAILY_LIMIT } from '../store/dailyStore';
 import { useToday } from '../hooks/useNow';
@@ -52,6 +53,7 @@ export default function NextActions() {
   const [filterEnergy, setFilterEnergy] = useState<EnergyLevel | ''>('');
   const [showFilters, setShowFilters] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [converting, setConverting] = useState<GTDItem | null>(null);
 
   const filtered = actions.filter((a) => {
     if (filterContext && a.context !== filterContext) return false;
@@ -171,6 +173,7 @@ export default function NextActions() {
       </div>
 
       <WeeklyFocusCard className={`mb-5 ${view === 'board' ? 'max-w-2xl' : ''}`} />
+      {converting && <ConvertToProjectSheet item={converting} onClose={() => setConverting(null)} />}
       {weekParam && <WeeklyPlanSheet fresh={weekParam === 'new'} onClose={closeWeek} />}
 
       {/* List */}
@@ -218,6 +221,7 @@ export default function NextActions() {
               canPlan={!todayFull}
               onPlan={() => planNextAction(item.id, today)}
               starred={topIds.has(item.id)}
+              onProject={() => setConverting(item)}
             />
           ))}
         </div>
@@ -243,6 +247,7 @@ export default function NextActions() {
                     canPlan={!todayFull}
                     onPlan={() => planNextAction(item.id, today)}
                     starred={topIds.has(item.id)}
+                    onProject={() => setConverting(item)}
                   />
                 ))}
               </div>
@@ -283,6 +288,7 @@ function ActionItem({
   canPlan,
   onPlan,
   starred,
+  onProject,
 }: {
   item: GTDItem;
   projectTitle: string | null;
@@ -294,6 +300,7 @@ function ActionItem({
   canPlan: boolean;
   onPlan: () => void;
   starred: boolean;
+  onProject: () => void;
 }) {
   return (
     <div className={`card overflow-hidden ${starred ? 'border-amber-300' : ''}`}>
@@ -351,6 +358,9 @@ function ActionItem({
               className="btn-primary py-1 px-3 text-xs gap-1"
             >
               <Check size={12} /> Mark done
+            </button>
+            <button onClick={onProject} className="btn-secondary py-1 px-3 text-xs gap-1 text-purple-700">
+              <FolderKanban size={12} /> {item.projectId ? 'Move to another project' : "It's really a project"}
             </button>
           </div>
         </div>

@@ -154,3 +154,24 @@ export function captureToInbox(title: string) {
   if (!title.trim()) return;
   useGTDStore.getState().addItem(title.trim());
 }
+
+/**
+ * Re-file a mislabelled Next Action as a Project. GTD rule: anything that needs more
+ * than one step is a project, and every active project needs a next action — so the
+ * original card stays (keeping its place on today's list / weekly top 3) but becomes
+ * the project's first concrete step.
+ */
+export function convertToProject(
+  itemId: string,
+  opts: { projectId?: string; title?: string; outcome?: string; nextStep: string },
+): string {
+  const gtd = useGTDStore.getState();
+  const projectId = opts.projectId ?? gtd.addProject(opts.title!.trim(), '', opts.outcome?.trim() ?? '').id;
+  const step = opts.nextStep.trim();
+  gtd.updateItem(itemId, { projectId, title: step, status: 'next-action' });
+  const daily = useDailyStore.getState();
+  daily.items
+    .filter((d) => d.gtdItemId === itemId && d.status === 'active')
+    .forEach((d) => daily.updateItem(d.id, { title: step }));
+  return projectId;
+}

@@ -61,6 +61,7 @@ const STEPS = [
     items: [
       'Review each Next Action — is it still relevant?',
       'Mark anything completed',
+      'Anything that needs more than one step? Open it and tap “It\'s really a project”',
       'Add any new next actions you\'ve thought of',
       'Sort the board: move anything you could start right now into Ready',
     ],
