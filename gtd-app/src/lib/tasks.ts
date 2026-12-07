@@ -5,6 +5,8 @@
 import { useGTDStore } from '../store/gtdStore';
 import { useDailyStore, DAILY_LIMIT, itemsForDay } from '../store/dailyStore';
 import { useFocusStore } from '../store/focusStore';
+import { useTrackerStore } from '../store/trackerStore';
+import { todayKey } from './dates';
 
 function dailyById(id: string) {
   return useDailyStore.getState().items.find((i) => i.id === id);
@@ -47,6 +49,10 @@ export function completePriority(dailyId: string) {
   const item = dailyById(dailyId);
   if (!item) return;
   useDailyStore.getState().markDone(dailyId);
+  if (item.trackerId) {
+    const tracker = useTrackerStore.getState().trackers.find((t) => t.id === item.trackerId);
+    if (tracker) useTrackerStore.getState().logProgress(tracker.id, tracker.perSession, todayKey(), dailyId);
+  }
   if (item.gtdItemId) {
     const gtd = useGTDStore.getState();
     const linked = gtd.items.find((g) => g.id === item.gtdItemId);
@@ -58,6 +64,7 @@ export function undoPriority(dailyId: string) {
   const item = dailyById(dailyId);
   if (!item) return;
   useDailyStore.getState().undoDone(dailyId);
+  if (item.trackerId) useTrackerStore.getState().undoSessionLog(dailyId);
   if (item.gtdItemId) {
     const gtd = useGTDStore.getState();
     const linked = gtd.items.find((g) => g.id === item.gtdItemId);

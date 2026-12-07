@@ -14,12 +14,14 @@ import {
   TrendingUp,
   Mountain,
   Target,
+  Gauge,
 } from 'lucide-react';
 import { useGTDStore } from '../store/gtdStore';
 import { format, formatDistanceToNow } from 'date-fns';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useWeekStore, type WeekDraft } from '../store/weekStore';
 import { LastWeekSummary, WeeklyPlanEditor } from '../components/WeeklyFocus';
+import { OngoingQuickUpdate } from '../components/Ongoing';
 import { useWeek, useWeekDraftStart } from '../hooks/useWeek';
 
 const STEPS = [
@@ -75,6 +77,14 @@ const STEPS = [
       'Are there stalled projects? What\'s blocking them?',
       'Complete or archive finished projects',
     ],
+  },
+  {
+    // Rendered with quick "where are you now?" inputs for each tracker.
+    id: 'review-ongoing',
+    title: 'Update Ongoing',
+    icon: Gauge,
+    link: { to: '/ongoing', label: 'Open Ongoing' },
+    items: [] as string[],
   },
   {
     id: 'review-waiting',
@@ -352,7 +362,15 @@ export default function WeeklyReview() {
           )}
         </div>
 
-        {step.id === 'plan-week' ? (
+        {step.id === 'review-ongoing' ? (
+          <div>
+            <p className="text-sm text-gray-600 mb-4">
+              Audiobooks, courses and long reads. Update where you are on each — anything behind pace or gone quiet is a
+              good candidate for next week's top 3 or a session on Monday's list.
+            </p>
+            <OngoingQuickUpdate />
+          </div>
+        ) : step.id === 'plan-week' ? (
           <div>
             <p className="text-sm text-gray-600 mb-4">
               One overarching goal for the next 7 days, and the 3 tasks you want finished by this time next week. They're

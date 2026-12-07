@@ -12,6 +12,7 @@ import {
   Mountain,
   BedDouble,
   Target,
+  Gauge,
 } from 'lucide-react';
 import type { FeatureKey } from './guide';
 
@@ -31,5 +32,6 @@ export const FEATURES: Record<
   progress: { label: 'Progress', icon: TrendingUp, chip: 'bg-orange-50 text-orange-700', button: 'bg-orange-600 hover:bg-orange-700', tint: 'from-orange-50' },
   goals: { label: 'Goals & Horizons', icon: Mountain, chip: 'bg-emerald-50 text-emerald-700', button: 'bg-emerald-600 hover:bg-emerald-700', tint: 'from-emerald-50' },
   week: { label: 'Weekly Focus', icon: Target, chip: 'bg-amber-50 text-amber-700', button: 'bg-amber-500 hover:bg-amber-600', tint: 'from-amber-50' },
+  ongoing: { label: 'Ongoing', icon: Gauge, chip: 'bg-teal-50 text-teal-700', button: 'bg-teal-600 hover:bg-teal-700', tint: 'from-teal-50' },
   rest: { label: 'Rest', icon: BedDouble, chip: 'bg-slate-100 text-slate-600', button: 'bg-slate-700 hover:bg-slate-800', tint: 'from-slate-100' },
 };

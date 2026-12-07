@@ -9,10 +9,11 @@ import { useProgressStore, type Win, type StuckEntry } from '../store/progressSt
 import { useHorizonsStore, type Area, type Goal } from '../store/horizonsStore';
 import { usePrefsStore, pickPrefs, type Prefs } from '../store/prefsStore';
 import { useWeekStore, type WeeklyPlan } from '../store/weekStore';
+import { useTrackerStore, type Tracker } from '../store/trackerStore';
 import { format } from 'date-fns';
 import type { GTDItem, Project, WeeklyReview } from '../types';
 
-const EXPORT_VERSION = '2.1';
+const EXPORT_VERSION = '2.2';
 
 interface ExportPayload {
   version: string;
@@ -31,6 +32,8 @@ interface ExportPayload {
   prefs?: Partial<Prefs>;
   // Added in 2.1
   weeklyFocus?: { plans: WeeklyPlan[] };
+  // Added in 2.2
+  ongoing?: { trackers: Tracker[] };
 }
 
 function buildPayload(): ExportPayload {
@@ -53,6 +56,7 @@ function buildPayload(): ExportPayload {
     horizons: { purpose: h.purpose, principles: h.principles, vision: h.vision, areas: h.areas, goals: h.goals },
     prefs: pickPrefs(usePrefsStore.getState()),
     weeklyFocus: { plans: useWeekStore.getState().plans },
+    ongoing: { trackers: useTrackerStore.getState().trackers },
   };
 }
 
@@ -66,6 +70,7 @@ function applyPayload(p: ExportPayload) {
   if (p.horizons) useHorizonsStore.getState().importData(p.horizons);
   if (p.prefs) usePrefsStore.getState().importData(p.prefs);
   if (p.weeklyFocus) useWeekStore.getState().importData(p.weeklyFocus);
+  if (p.ongoing) useTrackerStore.getState().importData(p.ongoing);
 }
 
 function clearEverything() {
@@ -77,6 +82,7 @@ function clearEverything() {
   useProgressStore.getState().importData({});
   useHorizonsStore.getState().importData({});
   useWeekStore.getState().importData({});
+  useTrackerStore.getState().importData({ trackers: [] });
 }
 
 function isValidPayload(obj: unknown): obj is ExportPayload {

@@ -299,6 +299,7 @@ function CardView({
             )}
             {card.plannedFor && <span className="badge bg-blue-50 text-blue-600">{prettyDay(card.plannedFor)}</span>}
             {carried && <span className="badge bg-orange-50 text-orange-600">Carried over</span>}
+            {card.daily?.trackerId && <span className="badge bg-teal-50 text-teal-700">Ongoing session</span>}
             {project && <span className="badge bg-purple-50 text-purple-600 max-w-[150px] truncate">{project}</span>}
             {card.gtd?.context && !isDone && <span className="badge bg-gray-100 text-gray-500">{card.gtd.context}</span>}
             {card.gtd?.timeEstimate && !isDone && <span className="badge bg-gray-100 text-gray-500">{card.gtd.timeEstimate}m</span>}

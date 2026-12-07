@@ -15,6 +15,8 @@ export interface DailyItem {
   id: string;
   title: string;
   gtdItemId?: string;
+  /** A session of an Ongoing tracker (audiobook, course…). Ticking it off logs progress. */
+  trackerId?: string;
   /** The day this priority is planned for ('yyyy-MM-dd'). Done items keep the day they were finished. */
   date: string;
   /** The first day it was planned — used to spot items that keep getting carried over. */

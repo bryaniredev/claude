@@ -6,6 +6,7 @@ import { useGuideStore } from '../store/guideStore';
 import { usePrefsStore } from '../store/prefsStore';
 import { planNextAction, startFocus } from '../lib/tasks';
 import { WeeklyFocusStrip } from '../components/WeeklyFocus';
+import { planTrackerSession } from '../lib/trackers';
 import { requestNotifications, unlockAudio } from '../lib/sound';
 import { FEATURES } from '../lib/guideFeatures';
 import type { GuideStep, Phase } from '../lib/guide';
@@ -46,6 +47,7 @@ export default function Guide() {
       startFocus({ title, minutes, dailyItemId, gtdItemId });
     }
     if (step.action?.type === 'plan-today') planNextAction(step.action.gtdItemId, s.today);
+    if (step.action?.type === 'plan-session') planTrackerSession(step.action.trackerId, s.today);
     navigate(step.to);
   }
 
@@ -185,6 +187,9 @@ export default function Guide() {
                   : 'not set'}
               </p>
               <p>Board: {s.ready} Ready card{s.ready !== 1 ? 's' : ''}</p>
+              <p>
+                Ongoing: {s.ongoing.active} tracked{s.ongoing.needAttention ? ` · ${s.ongoing.needAttention} behind or gone quiet` : ''}
+              </p>
               <p>Evening shutdown today: {s.shutdownDone ? 'done' : 'not yet'}</p>
               <p>
                 Weekly Review: {s.daysSinceReview === null ? 'never done' : s.daysSinceReview === 0 ? 'done today' : `${s.daysSinceReview} days ago`}

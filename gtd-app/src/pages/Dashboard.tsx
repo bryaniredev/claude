@@ -31,6 +31,7 @@ import WhatNowPicker from '../components/WhatNowPicker';
 import { HabitsToday } from '../components/Habits';
 import { useGuide } from '../hooks/useGuide';
 import { WeeklyFocusCard } from '../components/WeeklyFocus';
+import { OngoingSummary } from '../components/Ongoing';
 
 function GuideCard() {
   const { current } = useGuide();
@@ -264,6 +265,7 @@ export default function Dashboard() {
       <FreshStartBanner today={today} />
       <TodayPanel today={today} />
       <WeeklyFocusCard className="mb-6" />
+      <OngoingSummary className="mb-6" />
 
       {/* Weekly Review nudge */}
       {reviewDue && (

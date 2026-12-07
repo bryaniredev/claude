@@ -10,6 +10,8 @@ import { todayKey } from '../lib/dates';
 import { planNextAction } from '../lib/tasks';
 import { prettyDay } from '../lib/dates';
 import { CONTEXTS, type GTDItem } from '../types';
+import { useTrackerStore } from '../store/trackerStore';
+import { activeTrackers, KIND_META, needsNudge, pace, planTrackerSession } from '../lib/trackers';
 
 /** Pick priorities for a day straight from your GTD Next Actions. */
 export default function NextActionPicker({ date, onClose }: { date: string; onClose: () => void }) {
@@ -23,6 +25,8 @@ export default function NextActionPicker({ date, onClose }: { date: string; onCl
   const week = weekState(plans, todayKey());
   const topIds = useMemo(() => (week.status === 'active' ? week.plan?.topTaskIds ?? [] : []), [week.status, week.plan]);
 
+  const allTrackers = useTrackerStore((s) => s.trackers);
+  const trackers = activeTrackers(allTrackers);
   const dayCount = itemsForDay(daily, date).length;
   const slotsLeft = DAILY_LIMIT - dayCount;
   const plannedIds = new Set(daily.filter((d) => d.status === 'active').map((d) => d.gtdItemId));
@@ -91,6 +95,39 @@ export default function NextActionPicker({ date, onClose }: { date: string; onCl
         Ivy Lee: pick the <b>most important</b> things, not the easiest. This week's{' '}
         <b className="text-amber-700">★ top 3</b> come first, then anything you've marked <b className="text-teal-700">Ready</b> on the board.
       </p>
+      {trackers.length > 0 && !query && (
+        <div className="mb-4">
+          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Ongoing — add a session</p>
+          <ul className="space-y-1.5">
+            {trackers.map((t) => {
+              const planned = daily.some((d) => d.trackerId === t.id && d.status === 'active');
+              const nudge = needsNudge(t, todayKey());
+              return (
+                <li key={t.id} className="flex items-center gap-2 p-2.5 rounded-xl border border-gray-200 bg-white">
+                  <span aria-hidden>{KIND_META[t.kind].emoji}</span>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-gray-900 leading-snug truncate">{t.title}</p>
+                    <p className={`text-[11px] ${nudge ? 'text-rose-600 font-semibold' : 'text-gray-400'}`}>
+                      {pace(t, todayKey()).pct}% · {t.sessionMinutes} min session{nudge ? ' · needs attention' : ''}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => !planned && planTrackerSession(t.id, date)}
+                    disabled={planned || slotsLeft <= 0}
+                    className={`w-9 h-9 shrink-0 flex items-center justify-center rounded-lg ${
+                      planned ? 'bg-green-100 text-green-600' : slotsLeft <= 0 ? 'bg-gray-100 text-gray-300' : 'bg-teal-600 text-white active:bg-teal-700'
+                    }`}
+                    aria-label={planned ? 'Session already planned' : `Add a ${t.title} session`}
+                  >
+                    {planned ? <Check size={16} /> : <Plus size={18} />}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
       <div className="flex gap-2 mb-3">
         <div className="relative flex-1">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />

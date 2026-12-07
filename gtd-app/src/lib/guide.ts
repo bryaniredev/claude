@@ -16,6 +16,8 @@ import type { Prefs } from '../store/prefsStore';
 import { weekState, weekIncomplete, WEEK_TOP_LIMIT, type WeeklyPlan } from '../store/weekStore';
 import { daysOnList, habitStreak, priorityStreak, stuckItems } from './selectors';
 import { DAILY_LIMIT } from '../store/dailyStore';
+import type { Tracker } from '../store/trackerStore';
+import { activeTrackers, amountLabel, pace } from './trackers';
 import { canRepair, repairAvailable } from './streaks';
 import { daysBetween, formatClock, hhmmLabel, isoToDayKey, minutesToLabel, prettyDay, shiftDay } from './dates';
 
@@ -34,6 +36,7 @@ export type FeatureKey =
   | 'progress'
   | 'goals'
   | 'week'
+  | 'ongoing'
   | 'rest';
 
 export interface GuideStep {
@@ -48,7 +51,9 @@ export interface GuideStep {
   action?:
     | { type: 'start-focus'; title: string; minutes: number; dailyItemId?: string; gtdItemId?: string }
     /** Put a Next Action on today's GTD Ivy Lee list. */
-    | { type: 'plan-today'; gtdItemId: string };
+    | { type: 'plan-today'; gtdItemId: string }
+    /** Put a session of an Ongoing tracker on today's list. */
+    | { type: 'plan-session'; trackerId: string };
   skippable: boolean;
   /** How long "Not now" hides this step. */
   skipFor?: 'short' | 'day';
@@ -76,6 +81,7 @@ export interface GuideContext {
   habits: Habit[];
   goals: Goal[];
   weekPlans: WeeklyPlan[];
+  trackers: Tracker[];
 }
 
 export interface GuideSnapshot {
@@ -93,6 +99,8 @@ export interface GuideSnapshot {
   landmark: string | null;
   /** Weekly focus — undefined when no week is running. */
   week?: { goal: string; topDone: number; topTotal: number; daysLeft: number };
+  /** Ongoing trackers: how many are running and how many need a session. */
+  ongoing: { active: number; needAttention: number };
   /** Kanban board: Next Actions marked Ready. */
   ready: number;
 }
@@ -182,6 +190,13 @@ export function buildGuide(ctx: GuideContext): GuideResult {
   const readyItems = nextActions.filter((i) => i.ready && !plannedAnywhere.has(i.id));
   const backlogItems = nextActions.filter((i) => !i.ready && !plannedAnywhere.has(i.id));
   const reviewDayNow = weekday === prefs.weeklyReviewDay && hour >= 13;
+
+  // Ongoing trackers (audiobooks, courses…) that are behind pace or have gone quiet.
+  const sessionPlanned = new Set(ctx.daily.filter((d) => d.status === 'active' && d.trackerId).map((d) => d.trackerId));
+  const ongoing = activeTrackers(ctx.trackers ?? []).map((tr) => ({ tr, p: pace(tr, today) }));
+  const ongoingNudges = ongoing
+    .filter(({ tr, p }) => (p.status === 'behind' || p.status === 'idle') && !sessionPlanned.has(tr.id))
+    .sort((a, b) => Number(b.p.status === 'behind') - Number(a.p.status === 'behind') || b.p.idleDays - a.p.idleDays);
 
   const steps: GuideStep[] = [];
   const add = (s: GuideStep | false | null | undefined) => {
@@ -374,13 +389,14 @@ export function buildGuide(ctx: GuideContext): GuideResult {
         id: 'plan-today',
         feature: 'gtd-ivy-lee',
         title: "Pick today's six",
-        why: isWorkday
+        why: (isWorkday
           ? `You haven't chosen today's priorities yet. Ivy Lee: up to six, most important first. ${
               topUnplanned.length
                 ? `Start with this week's top ${WEEK_TOP_LIMIT} (“${topUnplanned[0].title}”${topUnplanned.length > 1 ? ` +${topUnplanned.length - 1}` : ''}), then`
                 : 'Pick from'
             } ${readyItems.length ? `your ${plural(readyItems.length, 'Ready card')} on the board` : `your ${plural(nextActions.length, 'Next Action')}`}.`
-          : `It's ${DAY_NAMES[weekday]} — not a streak day, so this is optional. Even two or three priorities keep a day off from drifting.`,
+          : `It's ${DAY_NAMES[weekday]} — not a streak day, so this is optional. Even two or three priorities keep a day off from drifting.`) +
+          (ongoingNudges.length ? ` “${ongoingNudges[0].tr.title}” could use a session too — it's under Ongoing in the picker.` : ''),
         cta: 'Choose priorities',
         to: '/gtd-ivy-lee?pick=1',
         skippable: true,
@@ -404,6 +420,31 @@ export function buildGuide(ctx: GuideContext): GuideResult {
         cta: "Add it to today's list",
         to: '/gtd-ivy-lee',
         action: { type: 'plan-today', gtdItemId: topNext.id },
+        skippable: true,
+        skipFor: 'day',
+      }
+  );
+
+  // An Ongoing tracker that's behind or gone quiet, while today still has room.
+  const nudge = ongoingNudges[0];
+  add(
+    nudge &&
+      todays.length > 0 &&
+      todays.length < DAILY_LIMIT &&
+      (phase === 'morning' || phase === 'afternoon') && {
+        id: `ongoing:${nudge.tr.id}`,
+        feature: 'ongoing',
+        title: `Make progress on “${nudge.tr.title}”`,
+        why: `${
+          nudge.p.status === 'behind'
+            ? nudge.p.daysLeft! < 0
+              ? `Its finish-by date has passed (${nudge.p.pct}% done).`
+              : `It's behind pace — ${amountLabel(nudge.tr, nudge.p.needPerWeek!)}/week needed to finish by ${prettyDay(nudge.tr.targetDate!)}.`
+            : `You haven't touched it in ${plural(nudge.p.idleDays, 'day')} (${nudge.p.pct}% done).`
+        } One ${nudge.tr.sessionMinutes}-minute session keeps it moving; ticking it off logs ${amountLabel(nudge.tr, nudge.tr.perSession)}.`,
+        cta: "Add a session to today's list",
+        to: '/gtd-ivy-lee',
+        action: { type: 'plan-session', trackerId: nudge.tr.id },
         skippable: true,
         skipFor: 'day',
       }
@@ -689,6 +730,10 @@ export function buildGuide(ctx: GuideContext): GuideResult {
       title: `Weekly goal due · ${topDone}/${topTasks.length} top tasks done`,
       feature: 'week',
     });
+  for (const { tr, p } of ongoing) {
+    if (tr.targetDate && p.daysLeft !== undefined && p.daysLeft >= 0 && p.daysLeft <= 7)
+      forecast.push({ when: prettyDay(tr.targetDate), title: `Finish “${tr.title}” · ${p.pct}% done`, feature: 'ongoing' });
+  }
   if (reviewDue && weekday !== prefs.weeklyReviewDay)
     forecast.push({ when: `${DAY_NAMES[prefs.weeklyReviewDay]} afternoon`, title: 'Weekly Review', feature: 'weekly-review' });
 
@@ -712,6 +757,7 @@ export function buildGuide(ctx: GuideContext): GuideResult {
         ? { goal: runningWeek.goal, topDone, topTotal: topTasks.length, daysLeft: week.daysLeft }
         : undefined,
       ready: readyItems.length,
+      ongoing: { active: ongoing.length, needAttention: ongoingNudges.length },
     },
   };
 }

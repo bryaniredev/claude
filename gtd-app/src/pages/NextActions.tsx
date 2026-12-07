@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Zap, Check, Trash2, ChevronDown, ChevronUp, Filter, LayoutGrid, List, Compass, Plus, Columns3, Star, FolderKanban } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Zap, Check, Trash2, ChevronDown, ChevronUp, Filter, LayoutGrid, List, Compass, Plus, Columns3, Star, FolderKanban, Gauge } from 'lucide-react';
 import ConvertToProjectSheet from '../components/ConvertToProjectSheet';
 import { useGTDStore } from '../store/gtdStore';
 import { useDailyStore, itemsForDay, DAILY_LIMIT } from '../store/dailyStore';
@@ -352,7 +352,7 @@ function ActionItem({
           <div className="pt-1">
             <FlagToggles item={item} />
           </div>
-          <div className="flex gap-2 mt-2">
+          <div className="flex flex-wrap gap-2 mt-2">
             <button
               onClick={onComplete}
               className="btn-primary py-1 px-3 text-xs gap-1"
@@ -362,6 +362,11 @@ function ActionItem({
             <button onClick={onProject} className="btn-secondary py-1 px-3 text-xs gap-1 text-purple-700">
               <FolderKanban size={12} /> {item.projectId ? 'Move to another project' : "It's really a project"}
             </button>
+            {!item.projectId && (
+              <Link to={`/ongoing?from=${item.id}`} className="btn-secondary py-1 px-3 text-xs gap-1 text-teal-700">
+                <Gauge size={12} /> Track as ongoing
+              </Link>
+            )}
           </div>
         </div>
       )}

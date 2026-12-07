@@ -20,6 +20,7 @@ const Shutdown = lazy(() => import('./pages/Shutdown'));
 const Progress = lazy(() => import('./pages/Progress'));
 const Goals = lazy(() => import('./pages/Goals'));
 const Guide = lazy(() => import('./pages/Guide'));
+const Ongoing = lazy(() => import('./pages/Ongoing'));
 
 export default function App() {
   return (
@@ -39,6 +40,7 @@ export default function App() {
           <Route path="/ivy-lee" element={<IvyLee />} />
           <Route path="/next-actions" element={<NextActions />} />
           <Route path="/projects" element={<Projects />} />
+          <Route path="/ongoing" element={<Ongoing />} />
           <Route path="/waiting-for" element={<WaitingFor />} />
           <Route path="/someday-maybe" element={<SomedayMaybe />} />
           <Route path="/reference" element={<Reference />} />

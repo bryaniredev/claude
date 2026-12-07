@@ -20,6 +20,7 @@ import {
   TrendingUp,
   Mountain,
   Navigation,
+  Gauge,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useGTDStore } from '../store/gtdStore';
@@ -55,6 +56,7 @@ const navGroups: { title?: string; items: NavItem[] }[] = [
       { to: '/inbox', label: 'Inbox', icon: Inbox, badge: 'inbox' },
       { to: '/next-actions', label: 'Next Actions', icon: Zap },
       { to: '/projects', label: 'Projects', icon: FolderKanban },
+      { to: '/ongoing', label: 'Ongoing', icon: Gauge },
       { to: '/waiting-for', label: 'Waiting For', icon: Clock },
       { to: '/someday-maybe', label: 'Someday / Maybe', icon: Star },
       { to: '/reference', label: 'Reference', icon: BookOpen },

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { FolderKanban } from 'lucide-react';
 import BottomSheet from './BottomSheet';
 import { useGTDStore } from '../store/gtdStore';
@@ -38,6 +39,18 @@ export default function ConvertToProjectSheet({ item, onClose, onDone }: { item:
         If it takes more than one step, it's a project. Name the outcome, then write the very next physical action — that
         replaces “{item.title}” on your list, so it keeps its spot today and in your weekly top 3.
       </p>
+
+      <Link
+        to={`/ongoing?from=${item.id}`}
+        onClick={onClose}
+        className="flex items-center gap-2 mb-4 p-3 rounded-xl bg-teal-50 text-teal-800 text-xs"
+      >
+        <span className="text-base" aria-hidden>🎧</span>
+        <span className="flex-1">
+          <b>Not really a project?</b> An audiobook, course or long read you chip away at — track it as Ongoing instead.
+        </span>
+        <span className="font-semibold whitespace-nowrap">Ongoing →</span>
+      </Link>
 
       {projects.length > 0 && (
         <div className="flex p-0.5 bg-gray-100 rounded-lg mb-4">
