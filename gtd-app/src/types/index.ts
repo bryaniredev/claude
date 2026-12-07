@@ -1,6 +1,8 @@
 export type GTDStatus =
   | 'inbox'
   | 'next-action'
+  /** A project step waiting for the ones before it to be done. */
+  | 'queued'
   | 'project'
   | 'waiting-for'
   | 'someday-maybe'
@@ -48,6 +50,9 @@ export interface GTDItem {
 
   /** Kanban board: you've decided this Next Action can be worked on now (the "Ready" column). */
   ready?: boolean;
+
+  /** Position within its project's sequence of actions (0 = first). */
+  projectOrder?: number;
 }
 
 export interface Project {
@@ -94,6 +99,7 @@ export const CONTEXTS = [
 export const STATUS_META: Record<GTDStatus, { label: string; color: string }> = {
   inbox: { label: 'Inbox', color: 'blue' },
   'next-action': { label: 'Next Action', color: 'green' },
+  queued: { label: 'Queued (project step)', color: 'purple' },
   project: { label: 'Project', color: 'purple' },
   'waiting-for': { label: 'Waiting For', color: 'amber' },
   'someday-maybe': { label: 'Someday/Maybe', color: 'gray' },

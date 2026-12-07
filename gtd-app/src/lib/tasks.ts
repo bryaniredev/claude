@@ -182,3 +182,29 @@ export function convertToProject(
     .forEach((d) => daily.updateItem(d.id, { title: step }));
   return projectId;
 }
+
+/** Rename a Next Action (or project step) — keeps today's Ivy Lee copy in step. */
+export function renameNextAction(gtdItemId: string, title: string) {
+  const t = title.trim();
+  if (!t) return;
+  useGTDStore.getState().updateItem(gtdItemId, { title: t });
+  const daily = useDailyStore.getState();
+  daily.items
+    .filter((d) => d.gtdItemId === gtdItemId && d.status === 'active')
+    .forEach((d) => daily.updateItem(d.id, { title: t }));
+}
+
+/** Delete a Next Action (or project step) and take it off any day's list. */
+export function deleteNextAction(gtdItemId: string) {
+  const daily = useDailyStore.getState();
+  daily.items
+    .filter((d) => d.gtdItemId === gtdItemId && d.status === 'active')
+    .forEach((d) => daily.removeItem(d.id));
+  useGTDStore.getState().deleteItem(gtdItemId);
+}
+
+/** Bring a finished project step back — it slots back into its place in the sequence. */
+export function reopenNextAction(gtdItemId: string) {
+  useGTDStore.getState().updateItem(gtdItemId, { status: 'next-action', completedAt: undefined });
+}
+

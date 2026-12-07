@@ -70,7 +70,10 @@ export default function NextActions() {
 
   function getProjectTitle(projectId?: string) {
     if (!projectId) return null;
-    return projects.find((p) => p.id === projectId)?.title ?? null;
+    const title = projects.find((p) => p.id === projectId)?.title;
+    if (!title) return null;
+    const queued = items.filter((i) => i.projectId === projectId && i.status === 'queued').length;
+    return queued ? `${title} · ${queued} more step${queued === 1 ? '' : 's'} after this` : title;
   }
 
   return (

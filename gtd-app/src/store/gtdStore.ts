@@ -10,6 +10,39 @@ function now(): string {
   return new Date().toISOString();
 }
 
+const SEQ: GTDStatus[] = ['next-action', 'queued'];
+
+/** A project's open actions, in the order they need doing. */
+export function projectSequence(items: GTDItem[], projectId: string): GTDItem[] {
+  return items
+    .filter((i) => i.projectId === projectId && SEQ.includes(i.status))
+    .sort(
+      (a, b) =>
+        (a.projectOrder ?? Number.MAX_SAFE_INTEGER) - (b.projectOrder ?? Number.MAX_SAFE_INTEGER) ||
+        a.createdAt.localeCompare(b.createdAt)
+    );
+}
+
+/**
+ * Projects run in sequence: only the first open action is a Next Action; the
+ * rest wait as 'queued' until the ones before them are done. Returns the same
+ * array when nothing needs to change.
+ */
+export function sequenceProjects(items: GTDItem[]): GTDItem[] {
+  const want = new Map<string, GTDStatus>();
+  const projectIds = new Set(items.filter((i) => i.projectId && SEQ.includes(i.status)).map((i) => i.projectId!));
+  for (const pid of projectIds) projectSequence(items, pid).forEach((i, n) => want.set(i.id, n === 0 ? 'next-action' : 'queued'));
+  let changed = false;
+  const out = items.map((i) => {
+    // A queued action whose project is gone becomes a normal Next Action.
+    const status = want.get(i.id) ?? (i.status === 'queued' ? 'next-action' : i.status);
+    if (status === i.status) return i;
+    changed = true;
+    return { ...i, status, updatedAt: now() };
+  });
+  return changed ? out : items;
+}
+
 interface GTDStore {
   items: GTDItem[];
   projects: Project[];
@@ -28,6 +61,10 @@ interface GTDStore {
   updateProject: (id: string, updates: Partial<Project>) => void;
   deleteProject: (id: string) => void;
   completeProject: (id: string) => void;
+  /** Add a step to the end of a project's sequence. */
+  addProjectAction: (projectId: string, title: string) => GTDItem;
+  /** Set the order a project's open actions need doing in. */
+  reorderProjectActions: (projectId: string, orderedIds: string[]) => void;
 
   // Weekly review
   addWeeklyReview: (notes: string) => WeeklyReview;
@@ -64,38 +101,39 @@ export const useGTDStore = create<GTDStore>()(
 
       updateItem: (id, updates) => {
         set((state) => ({
-          items: state.items.map((item) =>
-            item.id === id ? { ...item, ...updates, updatedAt: now() } : item
+          items: sequenceProjects(
+            state.items.map((item) => (item.id === id ? { ...item, ...updates, updatedAt: now() } : item))
           ),
         }));
       },
 
       deleteItem: (id) => {
-        set((state) => ({ items: state.items.filter((item) => item.id !== id) }));
+        set((state) => ({ items: sequenceProjects(state.items.filter((item) => item.id !== id)) }));
       },
 
       moveItem: (id, status) => {
         set((state) => ({
-          items: state.items.map((item) =>
-            item.id === id ? { ...item, status, updatedAt: now() } : item
+          items: sequenceProjects(
+            state.items.map((item) => (item.id === id ? { ...item, status, updatedAt: now() } : item))
           ),
         }));
       },
 
       clarifyItem: (id, updates) => {
         set((state) => ({
-          items: state.items.map((item) =>
-            item.id === id ? { ...item, ...updates, updatedAt: now() } : item
+          items: sequenceProjects(
+            state.items.map((item) => (item.id === id ? { ...item, ...updates, updatedAt: now() } : item))
           ),
         }));
       },
 
       completeItem: (id) => {
+        // Finishing a project step unlocks the next one.
         set((state) => ({
-          items: state.items.map((item) =>
-            item.id === id
-              ? { ...item, status: 'done', completedAt: now(), updatedAt: now() }
-              : item
+          items: sequenceProjects(
+            state.items.map((item) =>
+              item.id === id ? { ...item, status: 'done', completedAt: now(), updatedAt: now() } : item
+            )
           ),
         }));
       },
@@ -126,8 +164,8 @@ export const useGTDStore = create<GTDStore>()(
         set((state) => ({
           projects: state.projects.filter((p) => p.id !== id),
           // Remove project linkage from items
-          items: state.items.map((item) =>
-            item.projectId === id ? { ...item, projectId: undefined } : item
+          items: sequenceProjects(
+            state.items.map((item) => (item.projectId === id ? { ...item, projectId: undefined } : item))
           ),
         }));
       },
@@ -174,12 +212,55 @@ export const useGTDStore = create<GTDStore>()(
         return get().items.filter((item) => item.status === 'inbox').length;
       },
 
+      addProjectAction: (projectId, title) => {
+        // Pin down the current order first, so the new step really goes last.
+        const order = projectSequence(get().items, projectId).map((i) => i.id);
+        const item: GTDItem = {
+          id: generateId(),
+          title,
+          notes: '',
+          status: 'queued',
+          projectId,
+          projectOrder: order.length,
+          createdAt: now(),
+          updatedAt: now(),
+        };
+        set((state) => ({
+          items: sequenceProjects([
+            ...state.items.map((i) => {
+              const idx = order.indexOf(i.id);
+              return idx !== -1 && i.projectOrder !== idx ? { ...i, projectOrder: idx } : i;
+            }),
+            item,
+          ]),
+        }));
+        return get().items.find((i) => i.id === item.id)!;
+      },
+
+      reorderProjectActions: (projectId, orderedIds) => {
+        set((state) => ({
+          items: sequenceProjects(
+            state.items.map((item) => {
+              const idx = orderedIds.indexOf(item.id);
+              return item.projectId === projectId && idx !== -1 && item.projectOrder !== idx
+                ? { ...item, projectOrder: idx, updatedAt: now() }
+                : item;
+            })
+          ),
+        }));
+      },
+
       importData: ({ items, projects, weeklyReviews }) => {
-        set({ items, projects, weeklyReviews });
+        set({ items: sequenceProjects(items), projects, weeklyReviews });
       },
     }),
     {
       name: 'lets-get-things-done',
+      // Existing projects with several Next Actions become sequenced on load.
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<GTDStore>;
+        return { ...current, ...p, items: sequenceProjects(p.items ?? current.items) };
+      },
     }
   )
 );

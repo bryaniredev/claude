@@ -10,7 +10,8 @@ import {
   Target,
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
-import { useGTDStore } from '../store/gtdStore';
+import { useGTDStore, projectSequence } from '../store/gtdStore';
+import ProjectActions from '../components/ProjectActions';
 import { useHorizonsStore } from '../store/horizonsStore';
 import { format } from 'date-fns';
 
@@ -45,11 +46,7 @@ export default function Projects() {
     if (goalParam) setParams({});
   }
 
-  function getNextActions(projectId: string) {
-    return items.filter(
-      (i) => i.projectId === projectId && i.status === 'next-action'
-    );
-  }
+  const getSteps = (projectId: string) => projectSequence(items, projectId);
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-8">
@@ -138,7 +135,7 @@ export default function Projects() {
       ) : (
         <div className="space-y-3">
           {activeProjects.map((project) => {
-            const nextActions = getNextActions(project.id);
+            const steps = getSteps(project.id);
             const isExpanded = expandedId === project.id;
             return (
               <div key={project.id} className="card overflow-hidden">
@@ -154,14 +151,19 @@ export default function Projects() {
                         "{project.outcome}"
                       </p>
                     )}
+                    {steps[0] && (
+                      <p className="text-xs text-green-700 mt-1 flex items-center gap-1 min-w-0">
+                        <Zap size={11} className="shrink-0" /> <span className="truncate">Next: {steps[0].title}</span>
+                      </p>
+                    )}
                     <div className="flex flex-wrap items-center gap-2 mt-1.5">
                       {project.goalId && goals.find((g) => g.id === project.goalId) && (
                         <span className="badge bg-emerald-50 text-emerald-700 gap-1">
                           <Target size={10} /> {goals.find((g) => g.id === project.goalId)!.title}
                         </span>
                       )}
-                      <span className="badge bg-purple-50 text-purple-600 text-xs">
-                        {nextActions.length} next action{nextActions.length !== 1 ? 's' : ''}
+                      <span className={`badge text-xs ${steps.length ? 'bg-purple-50 text-purple-600' : 'bg-amber-50 text-amber-700'}`}>
+                        {steps.length ? `${steps.length} step${steps.length !== 1 ? 's' : ''} left` : 'Stalled — no next action'}
                       </span>
                       <span className="text-xs text-gray-400">
                         Since {format(new Date(project.createdAt), 'MMM d')}
@@ -206,33 +208,7 @@ export default function Projects() {
                         </select>
                       </label>
                     )}
-                    {nextActions.length === 0 && (
-                      <p className="text-xs text-amber-700">
-                        No next action — a project without one is stalled. What's the very next step?
-                      </p>
-                    )}
-
-                    {nextActions.length > 0 && (
-                      <div>
-                        <p className="text-xs font-semibold text-gray-500 mb-1.5">Next Actions</p>
-                        <div className="space-y-1">
-                          {nextActions.map((action) => (
-                            <div
-                              key={action.id}
-                              className="flex items-center gap-2 text-xs text-gray-700 bg-white rounded-lg px-3 py-2 border border-gray-200"
-                            >
-                              <Zap size={12} className="text-green-500 shrink-0" />
-                              {action.title}
-                              {action.context && (
-                                <span className="ml-auto badge bg-gray-100 text-gray-500">
-                                  {action.context}
-                                </span>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
+                    <ProjectActions projectId={project.id} />
 
                     <div className="flex gap-2 pt-1">
                       <button

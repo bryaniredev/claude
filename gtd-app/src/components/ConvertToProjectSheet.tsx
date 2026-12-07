@@ -37,7 +37,8 @@ export default function ConvertToProjectSheet({ item, onClose, onDone }: { item:
     >
       <p className="text-sm text-gray-500 mb-4">
         If it takes more than one step, it's a project. Name the outcome, then write the very next physical action — that
-        replaces “{item.title}” on your list, so it keeps its spot today and in your weekly top 3.
+        replaces “{item.title}” on your list{mode === 'new' ? ', so it keeps its spot today and in your weekly top 3' : ''}. Add the
+        rest of the steps on the Projects page.
       </p>
 
       <Link
@@ -90,10 +91,14 @@ export default function ConvertToProjectSheet({ item, onClose, onDone }: { item:
               </option>
             ))}
           </select>
+          <p className="text-xs text-gray-500 -mt-1 mb-3">
+            It's added as that project's last step — it shows in Next Actions once the steps before it are done. Reorder the
+            steps on the Projects page.
+          </p>
         </>
       )}
 
-      <label className="block text-sm font-semibold text-gray-800 mb-1">Very next action</label>
+      <label className="block text-sm font-semibold text-gray-800 mb-1">{mode === 'new' ? 'Very next action' : 'This step is'}</label>
       <input
         className="input"
         value={nextStep}
