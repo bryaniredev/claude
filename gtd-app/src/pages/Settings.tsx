@@ -1,5 +1,8 @@
-import { useRef, useState } from 'react';
-import { Download, Upload, Trash2, CheckCircle, AlertTriangle, Settings as SettingsIcon, SlidersHorizontal } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Download, Upload, Trash2, CheckCircle, AlertTriangle, Settings as SettingsIcon, SlidersHorizontal, Cloud } from 'lucide-react';
+import { SyncSettings } from '../components/Sync';
+import { disconnectSync } from '../lib/sync';
 import { useGTDStore } from '../store/gtdStore';
 import { useIvyLeeStore, type IvyLeeItem } from '../store/ivyLeeStore';
 import { useDailyStore, type DailyItem, type DayLog } from '../store/dailyStore';
@@ -74,6 +77,8 @@ function applyPayload(p: ExportPayload) {
 }
 
 function clearEverything() {
+  // Stop syncing first, so clearing this device doesn't wipe the other one.
+  disconnectSync();
   useGTDStore.getState().importData({ items: [], projects: [], weeklyReviews: [] });
   useDailyStore.getState().importData({});
   useIvyLeeStore.setState({ items: [] });
@@ -193,6 +198,7 @@ export default function Settings() {
       </div>
 
       <PreferencesCard />
+      <SyncCard />
 
       {/* Current data summary */}
       <div className="card p-5 mb-6">
@@ -540,6 +546,23 @@ function PreferencesCard() {
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+function SyncCard() {
+  const [params] = useSearchParams();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (params.get('sync') === '1') ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [params]);
+  return (
+    <div ref={ref} id="sync" className={`card p-5 mb-6 scroll-mt-20 ${params.get('sync') === '1' ? 'ring-2 ring-blue-200' : ''}`}>
+      <div className="flex items-center gap-2 mb-3">
+        <Cloud size={18} className="text-blue-600" />
+        <h2 className="font-semibold text-gray-900">Sync between devices</h2>
+      </div>
+      <SyncSettings />
     </div>
   );
 }

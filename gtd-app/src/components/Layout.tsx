@@ -28,6 +28,7 @@ import { useDailyStore, itemsForDay } from '../store/dailyStore';
 import { useToday } from '../hooks/useNow';
 import { AppWatchers, TimerChip } from './FocusWatcher';
 import GuideBar from './GuideBar';
+import { SyncWatcher } from './Sync';
 import { usePrefsStore } from '../store/prefsStore';
 
 type NavItem = {
@@ -108,6 +109,7 @@ export default function Layout({ children }: LayoutProps) {
   return (
     <div className="flex h-screen overflow-hidden">
       <AppWatchers />
+      <SyncWatcher />
       {/* Mobile sidebar overlay */}
       {sidebarOpen && (
         <div
