@@ -85,7 +85,7 @@ function RolePicker({ role, onChange }: { role: DeviceRole; onChange: (r: Device
       {(
         [
           ['main', Tablet, 'Main device', 'Where your full GTD system lives. Priorities added on the other device become Next Actions here.'],
-          ['companion', Smartphone, 'On the go', 'Just your Ivy Lee list and habits. Ticks and new priorities flow back to the main device.'],
+          ['companion', Smartphone, 'On the go', 'Just your Ivy Lee list, habits and Ongoing. Ticks, check-ins and progress flow back to the main device.'],
         ] as const
       ).map(([key, Icon, title, hint]) => (
         <button
@@ -160,7 +160,7 @@ export function SyncSettings() {
 
   const intro = (
     <p className="text-sm text-gray-500">
-      See the same GTD Ivy Lee list and today's habits on your iPad and iPhone. Ticks, new priorities and habit check-ins
+      See the same GTD Ivy Lee list, habits and Ongoing trackers on your iPad and iPhone. Ticks, new priorities, habit check-ins and progress
       on either device update the other — including the Next Actions, Ongoing progress and habit streaks behind them.
     </p>
   );
@@ -171,7 +171,7 @@ export function SyncSettings() {
       <p>
         End-to-end encrypted: your list is locked on this device with AES-256 using a key made from your passphrase, then
         stored as unreadable ciphertext in a <b>secret gist</b> on your own GitHub account. GitHub can't read it, and the
-        passphrase never leaves your devices. Only your Ivy Lee list and habits are shared — nothing else.
+        passphrase never leaves your devices. Only your Ivy Lee list, habits and Ongoing trackers are shared — nothing else.
       </p>
     </div>
   );

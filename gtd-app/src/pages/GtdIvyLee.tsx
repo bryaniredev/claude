@@ -28,7 +28,6 @@ import {
   Target,
   RotateCcw,
   Inbox,
-  Repeat,
   Gift,
 } from 'lucide-react';
 import { useDailyStore, DAILY_LIMIT, itemsForDay, type DailyItem } from '../store/dailyStore';
@@ -38,14 +37,13 @@ import { usePrefsStore } from '../store/prefsStore';
 import { useToday } from '../hooks/useNow';
 import { completePriority, planNewPriority, startFocus, undoPriority } from '../lib/tasks';
 import { daysOnList, goalForGtdItem, priorityStreak } from '../lib/selectors';
-import { hhmmLabel, minutesToLabel, shiftDay, todayKey, weekdayOf } from '../lib/dates';
-import { useHabitStore } from '../store/habitStore';
+import { hhmmLabel, minutesToLabel, shiftDay, todayKey } from '../lib/dates';
 import { planText, shareText } from '../lib/share';
 import PriorityDetailSheet from '../components/PriorityDetailSheet';
 import NextActionPicker from '../components/NextActionPicker';
 import { WeeklyFocusStrip } from '../components/WeeklyFocus';
 import { SyncChip } from '../components/Sync';
-import { HabitsToday } from '../components/Habits';
+import TrackToday, { TrackSummary } from '../components/TrackToday';
 import DayTimeline from '../components/DayTimeline';
 
 const RANK_COLORS = [
@@ -196,10 +194,6 @@ export default function GtdIvyLee() {
   const carried = active.filter((i) => i.firstPlannedDate < today).length;
   const progress = todays.length ? (done.length / todays.length) * 100 : 0;
   const streak = priorityStreak(daily, days, streakWeekdays, today);
-  const habits = useHabitStore((s) => s.habits);
-  const dueHabits = habits.filter((h) => !h.archived && h.days.includes(weekdayOf(today)));
-  const habitsDue = dueHabits.length;
-  const habitsDone = dueHabits.filter((h) => h.checkIns.includes(today)).length;
   const top = active[0];
   const shutdownDone = Boolean(days[today]?.shutdownAt);
 
@@ -300,6 +294,7 @@ export default function GtdIvyLee() {
           </div>
 
           <WeeklyFocusStrip className="mt-3" />
+          <TrackSummary className="mt-2" />
 
           {todays.length > 0 && (
             <div className="mt-3">
@@ -452,19 +447,10 @@ export default function GtdIvyLee() {
             </>
           )}
 
-          {/* Habits due today — tick them off right here */}
-          {habitsDue > 0 && (
-            <div className="pt-2">
-              <div className="flex items-center gap-2 mb-2 px-1">
-                <Repeat size={15} className="text-green-600" />
-                <p className="text-sm font-semibold text-gray-700 flex-1">Habits today</p>
-                <span className="text-xs text-gray-400">
-                  {habitsDone}/{habitsDue} done
-                </span>
-              </div>
-              <HabitsToday />
-            </div>
-          )}
+          {/* Habits and Ongoing — update what you're tracking without leaving the list */}
+          <div className="pt-2">
+            <TrackToday />
+          </div>
 
           {/* Tomorrow */}
           <div className="pt-2">

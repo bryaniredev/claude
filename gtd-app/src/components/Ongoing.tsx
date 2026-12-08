@@ -70,7 +70,7 @@ export function TrackerBar({ t, p, thin }: { t: Tracker; p: Pace; thin?: boolean
   );
 }
 
-function SessionButton({ t, compact }: { t: Tracker; compact?: boolean }) {
+export function SessionButton({ t, compact, label }: { t: Tracker; compact?: boolean; label?: string }) {
   const today = useToday();
   const daily = useDailyStore((s) => s.items);
   const planned = daily.some((d) => d.trackerId === t.id && d.status === 'active');
@@ -89,7 +89,7 @@ function SessionButton({ t, compact }: { t: Tracker; compact?: boolean }) {
       className="h-9 px-2.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold flex items-center gap-1 whitespace-nowrap active:bg-blue-100 disabled:bg-gray-50 disabled:text-gray-300"
       title={full ? `Today's list is full (${DAILY_LIMIT})` : `Add a ${t.sessionMinutes} min session to today's GTD Ivy Lee list`}
     >
-      <Plus size={13} /> {compact ? 'Today' : `Today · ${t.sessionMinutes}m`}
+      <Plus size={13} /> {label ?? (compact ? 'Today' : `Today · ${t.sessionMinutes}m`)}
     </button>
   );
 }

@@ -12,7 +12,7 @@
 import { useDailyStore, type DailyItem, type DayLog } from '../store/dailyStore';
 import { useHabitStore, type Habit } from '../store/habitStore';
 import { useGTDStore } from '../store/gtdStore';
-import { useTrackerStore } from '../store/trackerStore';
+import { useTrackerStore, type Tracker } from '../store/trackerStore';
 import { useSyncStore, type DeviceRole, type SyncConfig } from '../store/syncStore';
 import { createRemote, deriveKey, newSalt, open, readEnvelope, readRemote, seal, SyncError, writeRemote } from './syncTransport';
 import { isoToDayKey, shiftDay, todayKey } from './dates';
@@ -26,6 +26,8 @@ export interface SyncDoc {
   deleted: string[];
   daily: { items: DailyItem[]; days: Record<string, DayLog>; repairs: string[] };
   habits: Habit[];
+  /** Ongoing trackers (audiobooks, courses…). Added later — older copies may not have it. */
+  trackers?: Tracker[];
 }
 
 /** Finished priorities older than this aren't shared (they stay on each device). */
@@ -68,6 +70,12 @@ function mark(changed: string[], removed: string[]) {
   s.setBook(stamps, [...del], true);
 }
 
+function trackerDef(t: Tracker) {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { logs, current, completedAt, updatedAt, ...def } = t;
+  return def;
+}
+
 function habitDef(h: Habit) {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { checkIns, rests, repairs, ...def } = h;
@@ -96,6 +104,30 @@ export function initSyncTracking() {
     if (next.days !== prev.days) {
       for (const [k, d] of Object.entries(next.days)) if (prev.days[k] !== d && !same(prev.days[k], d)) changed.push(`day:${k}`);
     }
+    mark(changed, removed);
+  });
+
+  useTrackerStore.subscribe((next, prev) => {
+    if (applying || next.trackers === prev.trackers) return;
+    const changed: string[] = [];
+    const removed: string[] = [];
+    const before = new Map(prev.trackers.map((t) => [t.id, t]));
+    const ids = new Set<string>();
+    for (const t of next.trackers) {
+      ids.add(t.id);
+      const p = before.get(t.id);
+      if (!p) {
+        changed.push(`tk:${t.id}`, ...t.logs.map((l) => `tl:${l.id}`));
+        continue;
+      }
+      if (p === t) continue;
+      if (!same(trackerDef(p), trackerDef(t))) changed.push(`tk:${t.id}`);
+      const a = new Set(p.logs.map((l) => l.id));
+      const b = new Set(t.logs.map((l) => l.id));
+      for (const id of b) if (!a.has(id)) changed.push(`tl:${id}`);
+      for (const id of a) if (!b.has(id)) removed.push(`tl:${id}`);
+    }
+    for (const p of prev.trackers) if (!ids.has(p.id)) removed.push(`tk:${p.id}`);
     mark(changed, removed);
   });
 
@@ -145,6 +177,7 @@ function buildDoc(cfg: Pick<SyncConfig, 'deviceName'>, deviceId: string): SyncDo
       repairs: d.repairs,
     },
     habits: useHabitStore.getState().habits,
+    trackers: useTrackerStore.getState().trackers,
   };
 }
 
@@ -156,6 +189,10 @@ const content = (doc: SyncDoc) =>
     days: doc.daily.days,
     repairs: [...doc.daily.repairs].sort(),
     habits: [...doc.habits].sort((a, b) => a.id.localeCompare(b.id)).map((h) => ({ ...h, checkIns: [...h.checkIns].sort() })),
+    // Timestamps each device sets for itself are left out, so they can't make the two copies look different forever.
+    trackers: [...(doc.trackers ?? [])]
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map((t) => ({ ...trackerDef(t), current: t.current, done: Boolean(t.completedAt), logs: [...t.logs].sort((a, b) => a.id.localeCompare(b.id)) })),
   });
 
 const union = (a: string[], b: string[]) => [...new Set([...a, ...b])].sort();
@@ -315,6 +352,64 @@ export function applyRemote(doc: SyncDoc, role: DeviceRole): boolean {
     if (habitsChanged || final.length !== out.length) {
       useHabitStore.setState({ habits: final });
       changed = true;
+    }
+
+    // Ongoing trackers — before the knock-on effects, so a session ticked on the other
+    // device isn't logged twice.
+    if (doc.trackers) {
+      const local = useTrackerStore.getState().trackers;
+      const tOut = [...local];
+      const tAt = new Map(tOut.map((t, n) => [t.id, n]));
+      let trackersChanged = false;
+      const goneLogs = new Set([...rdel].filter((k) => k.startsWith('tl:') && remoteWins(k)).map((k) => k.slice(3)));
+      for (const rt of doc.trackers) {
+        const kd = `tk:${rt.id}`;
+        const n = tAt.get(rt.id);
+        if (n === undefined) {
+          if (del.has(kd) && !remoteWins(kd)) continue;
+          tOut.push(rt);
+          adopt(kd);
+          rt.logs.forEach((l) => adopt(`tl:${l.id}`));
+          trackersChanged = true;
+          continue;
+        }
+        const lt = tOut[n];
+        let next: Tracker = lt;
+        if (remoteWins(kd)) {
+          next = { ...rt, logs: lt.logs, current: lt.current, completedAt: lt.completedAt };
+          adopt(kd);
+        }
+        // Progress logs: union by id, minus ones undone on the other device.
+        const have = new Set(lt.logs.map((l) => l.id));
+        const added = rt.logs.filter((l) => !have.has(l.id) && !(del.has(`tl:${l.id}`) && !remoteWins(`tl:${l.id}`)));
+        const removedLogs = lt.logs.filter((l) => goneLogs.has(l.id));
+        added.forEach((l) => adopt(`tl:${l.id}`));
+        removedLogs.forEach((l) => adopt(`tl:${l.id}`));
+        if (added.length || removedLogs.length) {
+          const delta = added.reduce((a, l) => a + l.amount, 0) - removedLogs.reduce((a, l) => a + l.amount, 0);
+          const current = Math.round(Math.min(next.total, Math.max(0, next.current + delta)) * 100) / 100;
+          next = {
+            ...next,
+            current,
+            logs: [...lt.logs.filter((l) => !goneLogs.has(l.id)), ...added].sort((a, b) => a.date.localeCompare(b.date)),
+            completedAt: current >= next.total ? (next.completedAt ?? new Date().toISOString()) : undefined,
+          };
+        } else if (next !== lt) {
+          const current = Math.min(next.total, next.current);
+          next = { ...next, current, completedAt: current >= next.total ? (next.completedAt ?? new Date().toISOString()) : undefined };
+        }
+        if (!same(next, lt)) {
+          tOut[n] = next;
+          trackersChanged = true;
+        }
+      }
+      const goneTrackers = [...rdel].filter((k) => k.startsWith('tk:') && remoteWins(k));
+      goneTrackers.forEach(adopt);
+      const finalTrackers = goneTrackers.length ? tOut.filter((t) => !goneTrackers.includes(`tk:${t.id}`)) : tOut;
+      if (trackersChanged || finalTrackers.length !== tOut.length) {
+        useTrackerStore.setState({ trackers: finalTrackers });
+        changed = true;
+      }
     }
 
     effects.forEach((f) => f());
